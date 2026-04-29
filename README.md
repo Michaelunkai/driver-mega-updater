@@ -1,6 +1,6 @@
 # Driver Mega Updater
 
-`Driver Mega Updater` is a Windows-first PowerShell 5 project that audits and stages driver and firmware maintenance for a real mixed-vendor machine without pretending that every update path is equally safe.
+`Driver Mega Updater` is a Windows-first PowerShell 5 orchestrator for driver and firmware maintenance on mixed-vendor machines. It is designed to be ambitious about discovery, conservative about risk, and honest about the places where full automation would be irresponsible.
 
 It was built around a system with:
 
@@ -12,13 +12,24 @@ It was built around a system with:
 - `Realtek LAN / audio`
 - common Bluetooth and USB peripherals such as Logitech and Xbox devices
 
-The goal is not reckless “update everything blindly” automation. The goal is truthful automation:
+The goal is not reckless "update everything blindly" automation. The goal is truthful automation:
 
 - automatically detect ordinary driver updates where the source is verifiable
 - refuse obvious downgrades
 - stage BIOS and peripheral firmware behind manual approval
 - keep machine-readable audit state and resumable runs
 - make it obvious what was updated, what was deferred, and why
+
+## At A Glance
+
+| Area | Behavior |
+| --- | --- |
+| Ordinary device drivers | Audit automatically and install conservatively in `Apply` mode |
+| BIOS and firmware | Detect and stage behind explicit approval |
+| Downgrade protection | Refuses older cached vendor packages |
+| Reboot behavior | Never forces a reboot unless explicitly allowed |
+| Reporting | Writes JSON reports and resume state |
+| Philosophy | Prefer a truthful defer over a fake "success" |
 
 ## Why This Exists
 
@@ -43,6 +54,42 @@ The main script:
 - inspects NVIDIA App update metadata/cache when available
 - stages peripheral firmware paths instead of forcing unsafe headless flashes
 - writes JSON reports and JSON resume state
+
+## Quick Start
+
+Run all commands from the repository root in an elevated PowerShell 5 window.
+
+### 1. Audit the machine
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-DriverMega.ps1 -Mode Audit -IncludePeripheralVendors
+```
+
+This performs discovery only. It inventories hardware, checks supported update channels, and writes a JSON report describing what is current, what is actionable, and what was deferred for safety.
+
+### 2. Apply conservative updates
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-DriverMega.ps1 -Mode Apply
+```
+
+This applies the safe, supported update paths the script can validate without crossing into high-risk firmware behavior.
+
+### 3. Enable vendor auto-install paths when desired
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-DriverMega.ps1 -Mode Apply -AutoInstallVendorDrivers
+```
+
+Use this when you want the script to act on vendor-managed driver channels that are appropriate for the detected hardware.
+
+### 4. Resume after interruption or reboot
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-DriverMega.ps1 -Mode Apply -Resume
+```
+
+If a run is interrupted or a reboot splits the workflow, the script resumes from persisted state instead of starting blindly from scratch.
 
 ## Safety Model
 
@@ -87,32 +134,6 @@ Optional but useful:
 - `gh` CLI for repository operations
 - `7z` for some vendor package extraction flows
 
-## How To Run
-
-### Audit only
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-DriverMega.ps1 -Mode Audit -IncludePeripheralVendors
-```
-
-### Apply conservative updates
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-DriverMega.ps1 -Mode Apply
-```
-
-### Apply with vendor auto-install enabled
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-DriverMega.ps1 -Mode Apply -AutoInstallVendorDrivers
-```
-
-### Resume a previous run
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Invoke-DriverMega.ps1 -Mode Apply -Resume
-```
-
 ## Important Parameters
 
 - `-Mode Audit|Apply`
@@ -138,6 +159,13 @@ It also writes:
 
 - a JSON report
 - a JSON state file for resume flow
+
+## Typical Workflow
+
+1. Run `Audit` first and read the report.
+2. Review anything marked `blocked_downgrade`, `manual_review`, or firmware-related.
+3. Run `Apply` for the safe installable set.
+4. Rerun `Audit` to confirm the remaining items are either resolved or intentionally deferred.
 
 ## Validation Approach
 
@@ -168,4 +196,4 @@ Good next improvements:
 
 ## Philosophy
 
-This project prefers an honest “not safe enough to automate” over a fake success message.
+This project prefers an honest "not safe enough to automate" over a fake success message.
